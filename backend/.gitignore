@@ -1,0 +1,12 @@
+node_modules
+
+# Local secrets -- never commit the real .env, only .env.example
+.env
+
+# SQLite database files (generated locally by `npx prisma migrate dev` / the seed script)
+prisma/dev.db
+prisma/dev.db-journal
+
+# Logs
+*.log
+npm-debug.log*

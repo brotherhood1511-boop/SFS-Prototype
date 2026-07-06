@@ -1,184 +1,326 @@
-.counter {
-  font-size: 16px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 2px solid transparent;
-  transition: border-color 0.3s;
-  margin-bottom: 24px;
+/* ============================================================================
+ * App.css
+ *
+ * Styles for Persona's actual screens (login/persona-picker, dashboard,
+ * org tree, member detail). Replaces the default Vite starter template's
+ * landing-page CSS -- this app doesn't have a marketing page, it has a
+ * navbar + content layout like any real dashboard app.
+ *
+ * Uses the color tokens defined in index.css (--text, --bg, --accent, ...)
+ * so everything automatically respects the visitor's light/dark preference
+ * without extra work here.
+ * ========================================================================= */
 
-  &:hover {
-    border-color: var(--accent-border);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-}
-
-.hero {
-  position: relative;
-
-  .base,
-  .framework,
-  .vite {
-    inset-inline: 0;
-    margin: 0 auto;
-  }
-
-  .base {
-    width: 170px;
-    position: relative;
-    z-index: 0;
-  }
-
-  .framework,
-  .vite {
-    position: absolute;
-  }
-
-  .framework {
-    z-index: 1;
-    top: 34px;
-    height: 28px;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
-      scale(1.4);
-  }
-
-  .vite {
-    z-index: 0;
-    top: 107px;
-    height: 26px;
-    width: auto;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
-      scale(0.8);
-  }
-}
-
-#center {
+.app-shell {
   display: flex;
   flex-direction: column;
-  gap: 25px;
-  place-content: center;
-  place-items: center;
-  flex-grow: 1;
-
-  @media (max-width: 1024px) {
-    padding: 32px 20px 24px;
-    gap: 18px;
-  }
+  min-height: 100svh;
 }
 
-#next-steps {
-  display: flex;
-  border-top: 1px solid var(--border);
+.app-content {
+  flex: 1;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  box-sizing: border-box;
   text-align: left;
-
-  & > div {
-    flex: 1 1 0;
-    padding: 32px;
-    @media (max-width: 1024px) {
-      padding: 24px 20px;
-    }
-  }
-
-  .icon {
-    margin-bottom: 16px;
-    width: 22px;
-    height: 22px;
-  }
-
-  @media (max-width: 1024px) {
-    flex-direction: column;
-    text-align: center;
-  }
 }
 
-#docs {
-  border-right: 1px solid var(--border);
+/* ---- NavBar -------------------------------------------------------------- */
 
-  @media (max-width: 1024px) {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
 }
 
-#next-steps ul {
-  list-style: none;
+.navbar-brand {
+  font-weight: 600;
+  color: var(--text-h);
+  text-decoration: none;
+  font-size: 18px;
+}
+
+.navbar-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.navbar-links a {
+  color: var(--text);
+  text-decoration: none;
+  font-size: 15px;
+}
+.navbar-links a:hover {
+  color: var(--text-h);
+}
+
+.navbar-user {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-h);
+  cursor: pointer;
+}
+.button:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+/* ---- Login / persona picker ---------------------------------------------- */
+
+.login-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 40px 20px;
+}
+
+.login-subtitle {
+  color: var(--text);
+  margin-bottom: 24px;
+}
+
+.persona-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.persona-card {
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: var(--text-h);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.persona-card:hover,
+.persona-card:focus-visible {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow);
+  outline: none;
+}
+.persona-card-name {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.persona-card-meta {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* ---- Readiness card -------------------------------------------------------- */
+
+.readiness-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 24px;
+}
+
+.readiness-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.readiness-card-name {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-h);
+  margin: 0;
+}
+
+.readiness-percent {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px 20px;
+  font-size: 14px;
+}
+
+.readiness-grid dt {
+  color: var(--text);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+
+.readiness-grid dd {
+  margin: 0;
+  color: var(--text-h);
+}
+
+.readiness-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- Team list (Supervisor / Team scope) ---------------------------------- */
+
+.team-list {
+  display: grid;
+  gap: 8px;
+}
+
+.team-list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  text-decoration: none;
+  color: var(--text-h);
+}
+.team-list-row:hover {
+  border-color: var(--accent-border);
+}
+
+/* ---- Org tree (Flight / Squadron scope) ------------------------------------ */
+
+.org-tree {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+
+.org-tree-node {
+  margin-top: 4px;
+}
+
+.org-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.org-tree-toggle {
+  width: 18px;
+  height: 18px;
+  border: none;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
   padding: 0;
+}
+
+.org-tree-toggle-spacer {
+  display: inline-block;
+  width: 18px;
+}
+
+.org-tree-label {
+  color: var(--text-h);
+  text-decoration: none;
+}
+.org-tree-label:hover {
+  color: var(--accent);
+}
+
+.org-tree-label-group {
+  font-weight: 600;
+  cursor: default;
+}
+
+.org-tree-children {
+  border-left: 1px dashed var(--border);
+  margin-left: 8px;
+  padding-left: 8px;
+}
+
+/* ---- Approvals queue -------------------------------------------------------- */
+
+.approval-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.approval-table th {
+  text-align: left;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  padding: 8px;
+}
+.approval-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 8px;
+}
+
+.approval-actions {
   display: flex;
   gap: 8px;
-  margin: 32px 0 0;
-
-  .logo {
-    height: 18px;
-  }
-
-  a {
-    color: var(--text-h);
-    font-size: 16px;
-    border-radius: 6px;
-    background: var(--social-bg);
-    display: flex;
-    padding: 6px 12px;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    transition: box-shadow 0.3s;
-
-    &:hover {
-      box-shadow: var(--shadow);
-    }
-    .button-icon {
-      height: 18px;
-      width: 18px;
-    }
-  }
-
-  @media (max-width: 1024px) {
-    margin-top: 20px;
-    flex-wrap: wrap;
-    justify-content: center;
-
-    li {
-      flex: 1 1 calc(50% - 8px);
-    }
-
-    a {
-      width: 100%;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-  }
 }
 
-#spacer {
-  height: 88px;
-  border-top: 1px solid var(--border);
-  @media (max-width: 1024px) {
-    height: 48px;
-  }
+.button-approve {
+  border-color: #3ba15a;
+  color: #3ba15a;
+}
+.button-reject {
+  border-color: #d1453b;
+  color: #d1453b;
 }
 
-.ticks {
-  position: relative;
-  width: 100%;
+/* ---- Generic helpers -------------------------------------------------------- */
 
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    top: -4.5px;
-    border: 5px solid transparent;
-  }
-
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
-  }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
-  }
+.page-title {
+  margin: 0 0 6px;
+}
+.page-subtitle {
+  color: var(--text);
+  margin: 0 0 24px;
+}
+.back-link {
+  display: inline-block;
+  margin-bottom: 16px;
+  color: var(--text);
+  text-decoration: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.back-link:hover {
+  color: var(--accent);
+}
+.status-banner {
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.status-banner.error {
+  border-color: #d1453b;
+  color: #d1453b;
 }

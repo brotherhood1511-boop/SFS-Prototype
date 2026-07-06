@@ -1,0 +1,515 @@
+// ============================================================================
+// Persona -- Prisma schema
+//
+// This file defines every table in the SQLite database. SQLite (via Prisma)
+// has no native "enum" type, so any field that would normally be an enum
+// (statuses, position types, scope levels, etc.) is just a String here. The
+// allowed values for each of those Strings are documented in
+// backend/src/utils/constants.js and are only checked in application code --
+// the database itself will happily store an invalid string. That's a real
+// trade-off we accepted for the simplicity of "just one SQLite file, no
+// separate database server" -- see docs/PRD.md Chapter 8 for the original
+// (database-agnostic) table design this schema is based on.
+//
+// Models are grouped into two tiers for this "Foundation" milestone:
+//   1. FULL models   -- fully wired up: hierarchy, positions, permissions,
+//                        and the "Core Engine" tables (events/approvals/
+//                        audit/timeline/notifications).
+//   2. PLACEHOLDER models -- just enough fields to show a status chip on a
+//                        dashboard from seeded data. PT/Training/Orders/
+//                        Missions do NOT have full approval workflows wired
+//                        up yet (except one PT event, used to prove the
+//                        Core Engine pipeline end-to-end).
+// ============================================================================
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ----------------------------------------------------------------------------
+// FULL MODELS -- hierarchy & organization
+// ----------------------------------------------------------------------------
+
+// The top-level tenant. Only one Organization is seeded for this prototype,
+// but the field exists so Persona could support multiple organizations later
+// without a schema change.
+model Organization {
+  id        String     @id @default(cuid())
+  name      String
+  type      String?
+  squadrons Squadron[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+// A Squadron is the top of the command structure for this prototype (see
+// PRD Chapter 2.1 -- "the app starts at the squadron level").
+model Squadron {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  name              String
+  // These two are informal references to a Member's id (not a Prisma relation)
+  // because a Member's squadron-level position is what actually grants command
+  // authority -- see MemberPosition.isCommandPosition below. They're kept here
+  // just for quick display (e.g. "Commander: <name>" on a squadron header).
+  commanderMemberId String?
+  chiefMemberId     String?
+  flights           Flight[]
+  members           Member[]
+  missions          Mission[]
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+// A Flight is a sub-unit of a Squadron (e.g. "Alpha Flight"). Members are
+// assigned to a flight via MemberFlightAssignment, not directly here.
+model Flight {
+  id                  String                   @id @default(cuid())
+  squadronId          String
+  squadron            Squadron                 @relation(fields: [squadronId], references: [id])
+  name                String
+  flightChiefMemberId String?
+  assignments         MemberFlightAssignment[]
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+// FULL MODELS -- positions & permissions
+//
+// Core idea from the PRD: "Permissions belong to positions, not people."
+// A Position describes a role (Commander, Flight Chief, Supervisor, ...) and
+// the scope of visibility that role grants. A Member gains that scope only
+// while they hold an *active* MemberPosition row -- if the position ends
+// (or was only ever Temporary/Acting and its end date passes), the
+// permissions disappear automatically, without anyone editing the member.
+// ----------------------------------------------------------------------------
+
+model Position {
+  id     String @id @default(cuid())
+  name   String @unique // "Commander", "Flight Chief", "Supervisor", "Member", ...
+
+  // One of: Self | Team | Flight | Squadron | Mission | System (see constants.js).
+  // This is the *ceiling* of visibility this position can grant.
+  scopeType String
+
+  description String?
+
+  // Only Commander and Chief have this set to true. Per PRD 2.8 / 7.4 / 9.4,
+  // only Commander or Chief may approve pending Core Engine change requests --
+  // this flag is what the Approval Engine checks, so approval authority is
+  // data-driven (configurable) rather than hardcoded to a position name.
+  isCommandPosition Boolean @default(false)
+
+  memberPositions MemberPosition[]
+}
+
+// Links a Member to a Position for some span of time. This is the actual
+// "grant" of permissions -- a Member's effective scope is computed (at
+// request time, live) from whichever of these rows are currently active.
+model MemberPosition {
+  id       String   @id @default(cuid())
+  memberId String
+  member   Member   @relation(fields: [memberId], references: [id])
+
+  positionId String
+  position   Position @relation(fields: [positionId], references: [id])
+
+  // For positions scoped to a specific Flight/Squadron/Mission, this holds
+  // that record's id (e.g. a Flight Chief's scopeId is their Flight.id).
+  // It's an informal/polymorphic foreign key -- which table it points to
+  // depends on position.scopeType -- because Prisma can't express "relate to
+  // one of several possible tables" directly.
+  scopeId String?
+
+  // One of: Primary | AdditionalDuty | Acting | Temporary (see constants.js).
+  assignmentType String
+
+  startDate DateTime
+  endDate   DateTime?
+  isActive  Boolean   @default(true)
+
+  approvedByUserId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+// FULL MODELS -- members & assignments
+// ----------------------------------------------------------------------------
+
+// A login account. Deliberately separate from Member (per PRD 8.2) so that,
+// e.g., a member could exist in the system before they ever get a login, or
+// a login could be deactivated without deleting the person's history.
+model User {
+  id           String  @id @default(cuid())
+  email        String  @unique
+  // Nullable on purpose: this prototype's login is a one-click "persona
+  // picker" (no typed password), so seeded demo users never get a real
+  // password hash. A future real login flow would populate this.
+  passwordHash String?
+  isActive     Boolean @default(true)
+
+  member    Member?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// The single source of truth for a person, per PRD Chapter 3. Every other
+// module (PT, training, orders, ...) points back to a Member -- a Member
+// itself never gets deleted, only its `status` changes over time.
+model Member {
+  id               String    @id @default(cuid())
+  userId           String?   @unique
+  user             User?     @relation(fields: [userId], references: [id])
+
+  firstName        String
+  middleName       String?
+  lastName         String
+  preferredName    String?
+  rank             String
+  dateOfBirth      DateTime
+  gender           String?
+  email            String?
+  phone            String?
+  address          String?
+  emergencyContact String?
+
+  // One of: Active | Inactive | Transferred | Separated | Retired | Deceased.
+  status String @default("Active")
+
+  // A member's home Squadron. (Their home Flight, if any, comes from
+  // MemberFlightAssignment below -- squadron-level leaders like the
+  // Commander have a Squadron but no Flight.)
+  squadronId String?
+  squadron   Squadron? @relation(fields: [squadronId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberPositions    MemberPosition[]
+  flightAssignments  MemberFlightAssignment[]
+  // A member can appear on both sides of a supervisor relationship: as the
+  // person being supervised ("Subordinate") and, if they're also a
+  // supervisor, as the one doing the supervising ("Supervisor"). The two
+  // named relations below are how Prisma tells those two roles apart on the
+  // same self-referencing table.
+  supervisedBy       SupervisorAssignment[]   @relation("Subordinate")
+  supervises         SupervisorAssignment[]   @relation("Supervisor")
+
+  ptRecords          PTRecord[]
+  profiles           Profile[]
+  memberTrainings    MemberTraining[]
+  orders             Order[]
+  recallRoster       RecallRoster?
+  missionAssignments MissionAssignment[]
+
+  timelineEntries TimelineEntry[]
+  notifications   Notification[]
+  events          Event[]
+}
+
+// A member's *home* flight assignment (PRD 3.2: "Members have one home
+// flight at a time"). Kept as its own history table (rather than just a
+// column on Member) so past flight assignments are preserved, not overwritten.
+model MemberFlightAssignment {
+  id       String @id @default(cuid())
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id])
+  flightId String
+  flight   Flight @relation(fields: [flightId], references: [id])
+
+  startDate DateTime
+  endDate   DateTime?
+  isActive  Boolean   @default(true)
+
+  approvedByUserId String?
+  createdAt        DateTime @default(now())
+}
+
+// Who supervises whom, and why (Home vs a Mission vs a Temporary cover
+// assignment). PRD 3.2: temporary assignments never overwrite the home one
+// -- that's why this is its own row per assignment type, instead of a
+// single "current supervisor" field on Member.
+model SupervisorAssignment {
+  id       String @id @default(cuid())
+  memberId String
+  member   Member @relation("Subordinate", fields: [memberId], references: [id])
+
+  supervisorMemberId String
+  supervisorMember   Member @relation("Supervisor", fields: [supervisorMemberId], references: [id])
+
+  // One of: Home | Mission | Temporary.
+  assignmentType String
+
+  startDate DateTime
+  endDate   DateTime?
+  isActive  Boolean   @default(true)
+
+  approvedByUserId String?
+  createdAt        DateTime @default(now())
+}
+
+// ----------------------------------------------------------------------------
+// FULL MODELS -- the Core Engine (PRD Chapter 7)
+//
+// Every meaningful change in Persona is supposed to flow through here rather
+// than a module writing directly to its own table. The flow implemented for
+// this milestone is:
+//
+//   eventBus.writeEvent()  -- inserts an Event row (status = "pending")
+//         |
+//         v
+//   worker picks it up  -- see backend/src/core/engine/worker.js
+//         |
+//         v
+//   rulesEngine.evaluate()  -- decides what should happen (constants.js /
+//   |                          core/rules/*.js hold the per-event-type logic)
+//   |
+//   +-- requires approval? --> create an ApprovalRequest, STOP here.
+//   |                          (Event.status = "pending_approval")
+//   |                          Nothing official changes until a Commander or
+//   |                          Chief approves it (PRD Chapter 9).
+//   |
+//   +-- no approval needed --> apply the change, then in order:
+//                               auditEngine -> timelineEngine ->
+//                               readinessEngine -> notificationEngine
+//                               (Event.status = "processed")
+// ----------------------------------------------------------------------------
+
+// One row per "something happened" in the system. This table doubles as
+// Persona's event queue -- there's no separate message broker (no Redis/
+// BullMQ) for this prototype; the in-process worker just polls this table
+// for rows still stuck in "pending" so nothing gets lost across a restart.
+model Event {
+  id              String    @id @default(cuid())
+  // e.g. "PT_RECORDED" -- see constants.js EVENT_TYPES for the full list.
+  eventType       String
+  // Which module raised this event: "PT" | "Training" | "Position" | ...
+  module          String
+  memberId        String?
+  member          Member?   @relation(fields: [memberId], references: [id])
+  createdByUserId String
+  // Arbitrary event-specific data (e.g. { score: 92.4, testDate: ... } for a
+  // PT_RECORDED event). Stored as JSON since every event type's payload
+  // shape is different.
+  payload         Json
+
+  // One of: pending | processing | pending_approval | processed | rejected | failed
+  status String @default("pending")
+
+  // How many times the worker has tried to process this event. After 3
+  // failed attempts the event is left in "failed" for good -- see
+  // core/engine/worker.js for the retry logic.
+  attempts  Int      @default(0)
+  lastError String?
+
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  approvalRequest ApprovalRequest?
+  auditLogs       AuditLog[]
+  timelineEntries TimelineEntry[]
+}
+
+// Created only for events whose rule handler says "this needs a human to
+// sign off before it becomes official" (PT scores, training completions,
+// orders, position/flight/supervisor changes, etc. per PRD 9.6).
+model ApprovalRequest {
+  id      String @id @default(cuid())
+  eventId String @unique
+  event   Event  @relation(fields: [eventId], references: [id])
+
+  requestedByUserId String
+
+  // One of: PendingApproval | Approved | Rejected | Archived.
+  approvalStatus String @default("PendingApproval")
+
+  approvedByUserId String?
+  approvedAt       DateTime?
+  rejectedByUserId String?
+  rejectedAt       DateTime?
+  reason           String?
+
+  // One of: Critical | High | Normal | Low.
+  priority  String   @default("Normal")
+  createdAt DateTime @default(now())
+}
+
+// A permanent, append-only record of "who changed what, and when." Audit
+// logs are never edited or deleted (PRD 7.5 / 8.8).
+model AuditLog {
+  id               String   @id @default(cuid())
+  eventId          String?
+  event            Event?   @relation(fields: [eventId], references: [id])
+  userId           String
+  action           String
+  affectedMemberId String?
+  oldValue         String?
+  newValue         String?
+  reason           String?
+  timestamp        DateTime @default(now())
+}
+
+// A member's career history (promotions, PT completed, orders uploaded,
+// ...). Also permanent/append-only -- PRD 3.5: "Timeline entries cannot be
+// deleted."
+model TimelineEntry {
+  id          String   @id @default(cuid())
+  memberId    String
+  member      Member   @relation(fields: [memberId], references: [id])
+  eventId     String?
+  event       Event?   @relation(fields: [eventId], references: [id])
+  title       String
+  description String?
+  category    String?
+  createdAt   DateTime @default(now())
+}
+
+// A single alert for a single member (e.g. "PT Due in 30 Days"). Who ends up
+// with a Notification row is decided by the Notification Engine using the
+// Permission Engine's scope logic (a Supervisor's "member overdue" alert
+// also gets copied to their Flight Chief and up the chain, etc. -- kept
+// simple for this milestone: notifications go directly to the affected
+// member plus whoever is in their approval/oversight chain for that event).
+model Notification {
+  id                String    @id @default(cuid())
+  recipientMemberId String
+  recipient         Member    @relation(fields: [recipientMemberId], references: [id])
+  title             String
+  message           String
+  module            String?
+  status            String    @default("Unread")
+  createdAt         DateTime  @default(now())
+  readAt            DateTime?
+}
+
+// ----------------------------------------------------------------------------
+// PLACEHOLDER MODELS
+//
+// These exist so a dashboard has *something* real to render (a PT status
+// chip, a training due date, ...), and so the seed script can populate
+// realistic-looking data. They are NOT wired through the full Core Engine
+// approval workflow this milestone -- PTRecord is the one exception, used
+// once as the proof-of-concept event type (see core/rules/ptRecorded.js).
+// Building out the rest of these into full modules is future work.
+// ----------------------------------------------------------------------------
+
+model PTRecord {
+  id       String @id @default(cuid())
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id])
+
+  testDate DateTime
+  score    Float?
+
+  // One of: Current | DueSoon | OnProfile | GracePeriod | Overdue | Exempt | Inactive.
+  status String
+
+  dueDate        DateTime?
+  expirationDate DateTime?
+  ageAtTest      Int?
+
+  approvedByUserId String?
+  createdAt        DateTime @default(now())
+}
+
+model Profile {
+  id       String @id @default(cuid())
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id])
+
+  profileType        String?
+  startDate          DateTime
+  endDate            DateTime?
+  restrictions       String?
+  gracePeriodEndDate DateTime?
+  status             String    @default("Active")
+}
+
+model TrainingRequirement {
+  id               String  @id @default(cuid())
+  name             String
+  category         String?
+  recurrenceDays   Int?
+  requiresApproval Boolean @default(true)
+
+  memberTrainings MemberTraining[]
+}
+
+model MemberTraining {
+  id       String @id @default(cuid())
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id])
+
+  trainingRequirementId String
+  trainingRequirement   TrainingRequirement @relation(fields: [trainingRequirementId], references: [id])
+
+  // One of: NotStarted | InProgress | PendingApproval | Complete | DueSoon | Overdue | Waived | Exempt.
+  status String @default("NotStarted")
+
+  assignedDate   DateTime?
+  dueDate        DateTime?
+  completedDate  DateTime?
+  expirationDate DateTime?
+}
+
+model Order {
+  id       String @id @default(cuid())
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id])
+
+  orderType   String?
+  startDate   DateTime?
+  endDate     DateTime?
+  status      String    @default("Active")
+  documentUrl String?
+}
+
+model RecallRoster {
+  id       String @id @default(cuid())
+  memberId String @unique
+  member   Member @relation(fields: [memberId], references: [id])
+
+  primaryPhone     String?
+  secondaryPhone   String?
+  lastVerifiedDate DateTime?
+}
+
+model Mission {
+  id         String   @id @default(cuid())
+  squadronId String
+  squadron   Squadron @relation(fields: [squadronId], references: [id])
+
+  name                  String
+  type                  String?
+  startDate             DateTime?
+  endDate               DateTime?
+  status                String    @default("Planned")
+  missionLeaderMemberId String?
+
+  assignments MissionAssignment[]
+}
+
+// Proves that a temporary mission assignment can give a member a different
+// supervisor for the mission's duration *without* touching their home
+// SupervisorAssignment row (PRD 3.2 / 8.5).
+model MissionAssignment {
+  id        String  @id @default(cuid())
+  missionId String
+  mission   Mission @relation(fields: [missionId], references: [id])
+  memberId  String
+  member    Member  @relation(fields: [memberId], references: [id])
+
+  temporarySupervisorMemberId String?
+  startDate                   DateTime?
+  endDate                     DateTime?
+  status                      String    @default("Assigned")
+}
