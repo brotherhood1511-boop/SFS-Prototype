@@ -11,3 +11,9 @@ import request from './client';
 export function getMember(id, token) {
   return request(`/members/${id}`, { token });
 }
+
+// A member's full MemberTraining history (every requirement, not just the
+// single latest one embedded in getMember's summary shape).
+export function getMemberTrainingHistory(id, token) {
+  return request(`/members/${id}/training`, { token });
+}

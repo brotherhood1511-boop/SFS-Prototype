@@ -13,6 +13,8 @@ import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import MemberDetailPage from './pages/MemberDetailPage';
 import ApprovalsPage from './pages/ApprovalsPage';
+import TrainingPage from './pages/TrainingPage';
+import RecallRosterPage from './pages/RecallRosterPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function App() {
@@ -25,6 +27,8 @@ function App() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/members/:id" element={<MemberDetailPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/training" element={<TrainingPage />} />
+        <Route path="/recall-roster" element={<RecallRosterPage />} />
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />

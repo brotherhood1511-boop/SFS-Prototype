@@ -68,6 +68,28 @@ const READINESS_COLORS = {
   Inactive: '⚫', // black circle
   OnProfile: '🟠',
   Exempt: '⚫',
+  // Training-only statuses (see TRAINING_STATUSES below) that don't already
+  // share a PT/Profile equivalent above.
+  Complete: '🟢',
+  InProgress: '🟡',
+  PendingApproval: '🟡',
+  NotStarted: '⚪',
+  Waived: '⚫',
+};
+
+// Lifecycle of a MemberTraining row (see prisma/schema.prisma's
+// MemberTraining.status comment -- this is the code-side source of truth for
+// the same list, same reasoning as READINESS_STATUSES above: SQLite has no
+// enum type, so this object is what keeps the allowed values in one place.
+const TRAINING_STATUSES = {
+  NOT_STARTED: 'NotStarted',
+  IN_PROGRESS: 'InProgress',
+  PENDING_APPROVAL: 'PendingApproval',
+  COMPLETE: 'Complete',
+  DUE_SOON: 'DueSoon',
+  OVERDUE: 'Overdue',
+  WAIVED: 'Waived',
+  EXEMPT: 'Exempt',
 };
 
 // Every kind of thing the Core Engine's Event table can represent. Only
@@ -82,6 +104,7 @@ const EVENT_TYPES = {
   SUPERVISOR_CHANGED: 'SUPERVISOR_CHANGED',
   FLIGHT_TRANSFERRED: 'FLIGHT_TRANSFERRED',
   MISSION_ASSIGNED: 'MISSION_ASSIGNED',
+  RECALL_INFO_UPDATED: 'RECALL_INFO_UPDATED',
 };
 
 // Lifecycle of an Event row as it moves through the Core Engine pipeline.
@@ -116,6 +139,29 @@ const APPROVAL_PRIORITIES = {
   LOW: 'Low',
 };
 
+// The roles in a sequential multi-stage ApprovalStage chain, in the order
+// they run (see services/approvalChainService.js). Only used by
+// RECALL_INFO_UPDATED today -- PT/Training stay on the single-tier
+// Commander-or-Chief model above (APPROVAL_STATUSES), which never creates
+// ApprovalStage rows at all.
+const APPROVAL_STAGE_ROLES = {
+  SUPERVISOR: 'Supervisor',
+  FLIGHT_CHIEF: 'FlightChief',
+  CHIEF: 'Chief',
+  COMMANDER: 'Commander',
+};
+
+// Lifecycle of one ApprovalStage row. "Skipped" covers two different real
+// situations (see approvalEngine.js's createSequentialApprovalRequest and
+// pipeline.js's resolveStageDecision): nobody currently holds that stage's
+// position, or a higher stage approved first and superseded it.
+const APPROVAL_STAGE_STATUSES = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  SKIPPED: 'Skipped',
+};
+
 module.exports = {
   SCOPE_LEVELS,
   ASSIGNMENT_TYPES,
@@ -123,8 +169,11 @@ module.exports = {
   MEMBER_STATUSES,
   READINESS_STATUSES,
   READINESS_COLORS,
+  TRAINING_STATUSES,
   EVENT_TYPES,
   EVENT_STATUSES,
   APPROVAL_STATUSES,
   APPROVAL_PRIORITIES,
+  APPROVAL_STAGE_ROLES,
+  APPROVAL_STAGE_STATUSES,
 };

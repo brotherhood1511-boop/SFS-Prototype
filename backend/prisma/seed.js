@@ -19,6 +19,7 @@
 // ============================================================================
 
 const { PrismaClient } = require('@prisma/client');
+const eventBus = require('../src/core/engine/eventBus');
 const {
   READINESS_STATUSES,
   EVENT_TYPES,
@@ -45,6 +46,7 @@ async function main() {
   await prisma.notification.deleteMany();
   await prisma.timelineEntry.deleteMany();
   await prisma.auditLog.deleteMany();
+  await prisma.approvalStage.deleteMany();
   await prisma.approvalRequest.deleteMany();
   await prisma.event.deleteMany();
   await prisma.missionAssignment.deleteMany();
@@ -352,44 +354,70 @@ async function main() {
       requiresApproval: true,
     },
   });
+  // A second requirement with a different approval policy, so the demo can
+  // show both paths through core/rules/trainingCompleted.js: this one
+  // auto-processes (no Commander/Chief sign-off needed), Cyber Awareness
+  // above always needs approval.
+  const noApprovalTrainingRequirement = await prisma.trainingRequirement.create({
+    data: {
+      name: 'Self-Aid & Buddy Care',
+      category: 'Annual Training',
+      recurrenceDays: 365,
+      requiresApproval: false,
+    },
+  });
   const trainingStatusCycle = ['Complete', 'DueSoon', 'Overdue', 'NotStarted'];
+
+  // Sophia Bennett is deliberately left with NO PT record, NO MemberTraining
+  // rows, and a blank RecallRoster entry (no phone numbers, no verified
+  // date) -- a completely blank slate. This gives manual testing (via the
+  // UI's submission forms, and manual recall-roster data entry) a member who
+  // can be moved between statuses/filled in from scratch, instead of every
+  // seeded member already having data to work around.
+  const blankSlateMember = 'Sophia Bennett';
 
   let i = 0;
   for (const key of Object.keys(members)) {
     const member = members[key];
-    const status = ptStatusCycle[i % ptStatusCycle.length];
 
-    await prisma.pTRecord.create({
-      data: {
-        memberId: member.id,
-        testDate: daysAgo(60),
-        score: status === READINESS_STATUSES.OVERDUE ? null : 85 + (i % 10),
-        status,
-        dueDate: daysFromNow(status === READINESS_STATUSES.OVERDUE ? -10 : 30),
-        expirationDate: daysFromNow(180),
-        ageAtTest: 22 + (i % 15),
-      },
-    });
+    if (key !== blankSlateMember) {
+      const status = ptStatusCycle[i % ptStatusCycle.length];
 
-    const trainingStatus = trainingStatusCycle[i % trainingStatusCycle.length];
-    await prisma.memberTraining.create({
-      data: {
-        memberId: member.id,
-        trainingRequirementId: trainingRequirement.id,
-        status: trainingStatus,
-        assignedDate: daysAgo(300),
-        dueDate: daysFromNow(trainingStatus === 'Overdue' ? -5 : 45),
-        completedDate: trainingStatus === 'Complete' ? daysAgo(20) : null,
-        expirationDate: trainingStatus === 'Complete' ? daysFromNow(345) : null,
-      },
-    });
+      await prisma.pTRecord.create({
+        data: {
+          memberId: member.id,
+          testDate: daysAgo(60),
+          score: status === READINESS_STATUSES.OVERDUE ? null : 85 + (i % 10),
+          status,
+          dueDate: daysFromNow(status === READINESS_STATUSES.OVERDUE ? -10 : 30),
+          expirationDate: daysFromNow(180),
+          ageAtTest: 22 + (i % 15),
+        },
+      });
+
+      const trainingStatus = trainingStatusCycle[i % trainingStatusCycle.length];
+      await prisma.memberTraining.create({
+        data: {
+          memberId: member.id,
+          trainingRequirementId: trainingRequirement.id,
+          status: trainingStatus,
+          assignedDate: daysAgo(300),
+          dueDate: daysFromNow(trainingStatus === 'Overdue' ? -5 : 45),
+          completedDate: trainingStatus === 'Complete' ? daysAgo(20) : null,
+          expirationDate: trainingStatus === 'Complete' ? daysFromNow(345) : null,
+        },
+      });
+    }
 
     await prisma.recallRoster.create({
-      data: {
-        memberId: member.id,
-        primaryPhone: `555-01${String(10 + i).padStart(2, '0')}`,
-        lastVerifiedDate: daysAgo(15),
-      },
+      data: key === blankSlateMember
+        ? { memberId: member.id }
+        : {
+          memberId: member.id,
+          primaryPhone: `555-01${String(10 + i).padStart(2, '0')}`,
+          secondaryPhone: `555-02${String(10 + i).padStart(2, '0')}`,
+          lastVerifiedDate: daysAgo(15),
+        },
     });
 
     i += 1;
@@ -419,49 +447,26 @@ async function main() {
   // --------------------------------------------------------------------------
   // 9. Core Engine proof data.
   //
-  //    (a) One event from the past that already went through the full
-  //        pipeline (audit log + timeline entry both exist, status is
-  //        "processed") -- shows what a completed Core Engine cycle looks
-  //        like in the data.
-  //    (b) One event sitting in "pending_approval" right now, with its
-  //        ApprovalRequest -- so the Commander/Chief's approval queue has
-  //        something in it the very first time someone logs in and looks.
+  //    (a) One TRAINING_COMPLETED event submitted for real through
+  //        eventBus.writeEvent(), for the no-approval-required requirement --
+  //        since trainingCompleted.js's rule handler now actually exists,
+  //        this runs the *real* pipeline (Rules Engine -> apply() ->
+  //        Audit/Timeline/Notification Engines -> "processed") instead of
+  //        hand-crafting matching Event/AuditLog/TimelineEntry rows the way
+  //        this used to work before a handler existed. Shows what a
+  //        completed Core Engine cycle looks like using the real code path.
+  //    (b) Two events sitting in "pending_approval" right now, each with its
+  //        own ApprovalRequest -- one PT, one Training (the
+  //        approval-required requirement) -- so the Commander/Chief's
+  //        approval queue has more than one thing in it the very first time
+  //        someone logs in and looks.
   // --------------------------------------------------------------------------
   console.log('Creating Core Engine demo events...');
 
-  const pastEvent = await prisma.event.create({
-    data: {
-      eventType: EVENT_TYPES.TRAINING_COMPLETED,
-      module: 'Training',
-      memberId: members['Devon Cooper'].id,
-      createdByUserId: members['Devon Cooper'].user.id,
-      payload: { trainingRequirementId: trainingRequirement.id, completedDate: daysAgo(30).toISOString() },
-      status: EVENT_STATUSES.PROCESSED,
-      attempts: 1,
-      processedAt: daysAgo(30),
-    },
-  });
-  await prisma.auditLog.create({
-    data: {
-      eventId: pastEvent.id,
-      userId: members['Robert Ellison'].user.id, // Chief approved it
-      action: 'Training completion approved',
-      affectedMemberId: members['Devon Cooper'].id,
-      oldValue: 'InProgress',
-      newValue: 'Complete',
-    },
-  });
-  await prisma.timelineEntry.create({
-    data: {
-      memberId: members['Devon Cooper'].id,
-      eventId: pastEvent.id,
-      title: 'Training Completed',
-      description: 'Cyber Awareness Training completed and approved.',
-      category: 'Training',
-      createdAt: daysAgo(30),
-    },
-  });
-
+  // The PT pending-approval example is still hand-crafted directly via this
+  // file's own PrismaClient -- same reasoning as before (see the Explore
+  // notes this plan was built from): it's just seed dressing, not meant to
+  // exercise the real Rules/Approval Engine code at seed time.
   const pendingEvent = await prisma.event.create({
     data: {
       eventType: EVENT_TYPES.PT_RECORDED,
@@ -482,6 +487,56 @@ async function main() {
       priority: 'Normal',
     },
   });
+
+  // The two Training events below are different: trainingCompleted.js's rule
+  // handler now actually exists, so these go through eventBus.writeEvent()
+  // for real instead of being hand-crafted -- this is the last thing main()
+  // does, specifically so nothing else in this script issues further writes
+  // through its own separate PrismaClient while these are still being
+  // processed asynchronously (see eventBus.js: writeEvent() only awaits the
+  // Event row's creation, then fires the actual pipeline run via
+  // `setImmediate` through the app's *shared* client instance -- a different
+  // connection than this file's local `prisma`).
+  //
+  // (a) Auto-processed: Self-Aid & Buddy Care doesn't require approval, so
+  // this event runs all the way through applyAndFinalize() immediately --
+  // shows what a completed Core Engine cycle looks like using the real code
+  // path (Rules Engine -> apply() -> Audit/Timeline/Notification Engines),
+  // instead of hand-crafting matching rows the way this used to work before
+  // a handler existed.
+  await eventBus.writeEvent({
+    eventType: EVENT_TYPES.TRAINING_COMPLETED,
+    module: 'Training',
+    memberId: members['Devon Cooper'].id,
+    createdByUserId: members['Devon Cooper'].user.id,
+    payload: {
+      trainingRequirementId: noApprovalTrainingRequirement.id,
+      trainingRequirementName: noApprovalTrainingRequirement.name,
+      completedDate: daysAgo(30).toISOString(),
+    },
+  });
+
+  // (b) Requires approval: Cyber Awareness Training does, so this event
+  // stops at "pending_approval" and waits in the queue too, submitted by
+  // Devon's supervisor Melissa Ortiz -- same relationship as the PT example
+  // above. Gives the Commander/Chief's approval queue two things in it (PT
+  // and Training) the very first time someone logs in and looks.
+  await eventBus.writeEvent({
+    eventType: EVENT_TYPES.TRAINING_COMPLETED,
+    module: 'Training',
+    memberId: members['Devon Cooper'].id,
+    createdByUserId: members['Melissa Ortiz'].user.id,
+    payload: {
+      trainingRequirementId: trainingRequirement.id,
+      trainingRequirementName: trainingRequirement.name,
+      completedDate: daysAgo(1).toISOString(),
+    },
+  });
+
+  // Give those two fire-and-forget pipeline runs a moment to actually finish
+  // (they're each a handful of awaited DB calls) before this function
+  // returns and .finally() disconnects this file's own client below.
+  await new Promise((resolve) => setTimeout(resolve, 500));
 
   console.log('Seed complete!');
   console.log(`  Organization: ${org.name}`);

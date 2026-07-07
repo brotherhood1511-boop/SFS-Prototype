@@ -214,6 +214,10 @@ model Member {
   timelineEntries TimelineEntry[]
   notifications   Notification[]
   events          Event[]
+  // Every ApprovalStage where this member is the resolved approver (see
+  // ApprovalStage.approverMemberId) -- required by Prisma for that relation,
+  // not otherwise queried through this side.
+  approvalStages  ApprovalStage[]
 }
 
 // A member's *home* flight assignment (PRD 3.2: "Members have one home
@@ -341,6 +345,45 @@ model ApprovalRequest {
   // One of: Critical | High | Normal | Low.
   priority  String   @default("Normal")
   createdAt DateTime @default(now())
+
+  stages ApprovalStage[]
+}
+
+// One row per stage in a sequential multi-stage approval chain (currently
+// only used by RECALL_INFO_UPDATED's Supervisor -> Flight Chief -> Chief ->
+// Commander chain -- see core/rules/recallInfoUpdated.js and
+// services/approvalChainService.js). PT/Training never create any of these
+// rows -- their ApprovalRequest.stages is always empty, which is exactly how
+// approvalController.js tells "legacy single-tier" and "staged" requests
+// apart.
+model ApprovalStage {
+  id                String          @id @default(cuid())
+  approvalRequestId String
+  approvalRequest   ApprovalRequest @relation(fields: [approvalRequestId], references: [id])
+
+  sequence Int
+  // One of: Supervisor | FlightChief | Chief | Commander (see constants.js
+  // APPROVAL_STAGE_ROLES).
+  role     String
+
+  // The Member resolved as this stage's approver at creation time. Null
+  // means "nobody currently holds this position" -- see the auto-skip rule
+  // in approvalEngine.js's createSequentialApprovalRequest().
+  approverMemberId String?
+  approverMember   Member? @relation(fields: [approverMemberId], references: [id])
+
+  // One of: Pending | Approved | Rejected | Skipped (see constants.js
+  // APPROVAL_STAGE_STATUSES).
+  status String @default("Pending")
+
+  decidedByUserId String?
+  decidedAt       DateTime?
+  reason          String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([approvalRequestId, sequence])
+  @@index([approverMemberId, status])
 }
 
 // A permanent, append-only record of "who changed what, and when." Audit

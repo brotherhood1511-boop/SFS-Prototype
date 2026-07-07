@@ -10,13 +10,17 @@
 // ============================================================================
 
 const ptRecorded = require('../rules/ptRecorded');
+const trainingCompleted = require('../rules/trainingCompleted');
+const recallInfoUpdated = require('../rules/recallInfoUpdated');
 const { EVENT_TYPES } = require('../../utils/constants');
 
-// Only PT_RECORDED has a real handler this milestone -- see
-// docs/PRD.md Chapter 7.2 for the full list of event types Persona will
-// eventually need handlers for.
+// PT_RECORDED, TRAINING_COMPLETED, and RECALL_INFO_UPDATED have real
+// handlers -- see docs/PRD.md Chapter 7.2 for the full list of event types
+// Persona will eventually need handlers for.
 const handlers = {
   [EVENT_TYPES.PT_RECORDED]: ptRecorded,
+  [EVENT_TYPES.TRAINING_COMPLETED]: trainingCompleted,
+  [EVENT_TYPES.RECALL_INFO_UPDATED]: recallInfoUpdated,
 };
 
 async function evaluate(event) {

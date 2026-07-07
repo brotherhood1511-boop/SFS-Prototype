@@ -28,6 +28,7 @@ import ReadinessCard from '../components/ReadinessCard';
 import ReadinessBadge from '../components/ReadinessBadge';
 import OrgTree from '../components/OrgTree';
 import SubmitPtScoreForm from '../components/SubmitPtScoreForm';
+import SubmitRecallInfoForm from '../components/SubmitRecallInfoForm';
 
 export default function DashboardPage() {
   const { token } = useAuth();
@@ -69,12 +70,22 @@ export default function DashboardPage() {
 
   return (
     <div className="app-shell">
-      <NavBar canApprove={scope.canApprove} />
+      <NavBar canApprove={scope.canApprove} canViewRecallRoster={scope.level === 'Squadron'} />
       <main className="app-content">
         <h1 className="page-title">My Dashboard</h1>
         <p className="page-subtitle">Visibility scope: {scope.level}</p>
 
         <ReadinessCard member={member} />
+
+        <section>
+          <h2>My Recall Info</h2>
+          <SubmitRecallInfoForm memberId={member.id} onSubmitted={load} />
+        </section>
+
+        <section>
+          <h2>My PT Score</h2>
+          <SubmitPtScoreForm teamMembers={[{ id: member.id, name: 'Myself' }]} onSubmitted={load} />
+        </section>
 
         {scope.level === 'Team' && teamMembers && (
           <section>

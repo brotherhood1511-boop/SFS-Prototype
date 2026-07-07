@@ -13,5 +13,6 @@ const router = express.Router();
 router.use(authenticate, attachScope);
 
 router.get('/:id', asyncHandler(memberController.getMemberDetail));
+router.get('/:id/training', asyncHandler(memberController.getMemberTrainingHistory));
 
 module.exports = router;

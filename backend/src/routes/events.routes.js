@@ -14,6 +14,8 @@ const router = express.Router();
 router.use(authenticate, attachScope);
 
 router.post('/pt-record', asyncHandler(eventsController.submitPtRecord));
+router.post('/training-completed', asyncHandler(eventsController.submitTrainingCompletion));
+router.post('/recall-info', asyncHandler(eventsController.submitRecallInfo));
 // Queue inspector -- command positions only, since it shows everyone's
 // pending/processed events, not just the caller's own.
 router.get('/', requireApprover, asyncHandler(eventsController.listEvents));

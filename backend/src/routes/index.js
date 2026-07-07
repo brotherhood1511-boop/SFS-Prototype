@@ -13,6 +13,8 @@ const orgRoutes = require('./org.routes');
 const membersRoutes = require('./members.routes');
 const eventsRoutes = require('./events.routes');
 const approvalsRoutes = require('./approvals.routes');
+const trainingRoutes = require('./training.routes');
+const recallRosterRoutes = require('./recallRoster.routes');
 
 const router = express.Router();
 
@@ -22,5 +24,7 @@ router.use('/org', orgRoutes);
 router.use('/members', membersRoutes);
 router.use('/events', eventsRoutes);
 router.use('/approvals', approvalsRoutes);
+router.use('/training', trainingRoutes);
+router.use('/recall-roster', recallRosterRoutes);
 
 module.exports = router;

@@ -1,0 +1,13 @@
+{
+  "name": "sfs-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Root convenience scripts for Persona -- runs the backend (Express/Prisma) and frontend (Vite) dev servers together with one command. See README.md for the full setup (migrate/seed) that only needs to be done once.",
+  "scripts": {
+    "install:all": "npm install --prefix backend && npm install --prefix frontend",
+    "dev": "concurrently -n backend,frontend -c blue,green \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

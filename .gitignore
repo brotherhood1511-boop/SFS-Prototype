@@ -1,0 +1,8 @@
+# Root-level convenience scripts (see package.json's "dev"/"install:all")
+# pull in their own node_modules -- never commit it, same as backend/ and
+# frontend/'s own .gitignore files already do for theirs.
+node_modules
+
+# Logs
+*.log
+npm-debug.log*

@@ -28,6 +28,7 @@ import * as membersApi from '../api/members';
 import { useAuth } from '../context/AuthContext';
 import NavBar from '../components/NavBar';
 import ReadinessCard from '../components/ReadinessCard';
+import TrainingHistoryTable from '../components/TrainingHistoryTable';
 
 function MemberDetailContent({ id }) {
   const { token } = useAuth();
@@ -36,11 +37,24 @@ function MemberDetailContent({ id }) {
   const [member, setMember] = useState(null);
   const [error, setError] = useState(null);
 
+  // Training history is fetched independently of the member summary above --
+  // its own state, its own error -- so one endpoint failing doesn't block
+  // the other from rendering.
+  const [trainingHistory, setTrainingHistory] = useState(null);
+  const [trainingError, setTrainingError] = useState(null);
+
   useEffect(() => {
     membersApi
       .getMember(id, token)
       .then((data) => setMember(data.member))
       .catch((err) => setError(err.message));
+  }, [id, token]);
+
+  useEffect(() => {
+    membersApi
+      .getMemberTrainingHistory(id, token)
+      .then((data) => setTrainingHistory(data.history))
+      .catch((err) => setTrainingError(err.message));
   }, [id, token]);
 
   return (
@@ -54,6 +68,13 @@ function MemberDetailContent({ id }) {
         {error && <div className="status-banner error">{error}</div>}
         {!error && !member && <p>Loading member...</p>}
         {member && <ReadinessCard member={member} />}
+
+        <section>
+          <h2>Training History</h2>
+          {trainingError && <div className="status-banner error">{trainingError}</div>}
+          {!trainingError && !trainingHistory && <p>Loading training history...</p>}
+          {trainingHistory && <TrainingHistoryTable history={trainingHistory} />}
+        </section>
       </main>
     </div>
   );
