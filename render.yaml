@@ -1,0 +1,42 @@
+# ============================================================================
+# render.yaml -- Render "Blueprint" spec for deploying the backend.
+#
+# Only the backend needs a host that runs a persistent Node process (Express
+# + an in-process Core Engine worker) -- the frontend is a static Vite build
+# and stays on Vercel. See docs/plans/ for why: Vercel's serverless model
+# can't run a long-lived process or a stateful SQLite file the way this
+# backend is built.
+#
+# To use: push this file to the repo, then in the Render dashboard choose
+# "New +" -> "Blueprint" and point it at this GitHub repo. Render reads this
+# file and creates the service below automatically.
+#
+# IMPORTANT -- ephemeral disk: Render's free instance type has NO persistent
+# disk, so the SQLite file is wiped every time the service restarts (a new
+# deploy, or waking up after the free tier's idle spin-down). The start
+# command below re-runs migrate+seed on every boot specifically so the app
+# is always in a valid, freshly-seeded state after that -- which is actually
+# fine for a demo (always a clean slate), just not durable storage. If real
+# persistence is ever needed, upgrade the instance type and add a persistent
+# disk mounted at backend/prisma, or switch DATABASE_URL to a hosted Postgres
+# instance instead of SQLite.
+# ============================================================================
+
+services:
+  - type: web
+    name: sfs-prototype-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install && npx prisma generate
+    startCommand: npx prisma migrate deploy && node prisma/seed.js && node src/server.js
+    envVars:
+      - key: DATABASE_URL
+        # Relative to backend/prisma/schema.prisma's own directory (Prisma's
+        # convention for SQLite paths), same as backend/.env.example's
+        # local-dev value -- resolves to backend/prisma/dev.db.
+        value: file:./dev.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 12h
