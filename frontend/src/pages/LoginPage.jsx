@@ -15,7 +15,7 @@ import PersonaCard from '../components/PersonaCard';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const [personas, setPersonas] = useState([]);
@@ -29,11 +29,24 @@ export default function LoginPage() {
       .catch((err) => setLoadError(err.message));
   }, []);
 
+  // Redirect once `isAuthenticated` actually flips, instead of navigating
+  // immediately after `login()` resolves. Firing navigate() right after the
+  // await was a race: if ProtectedRoute's render committed before
+  // AuthContext's state did, it saw isAuthenticated still false and bounced
+  // straight back to /login with nothing to send the user forward again.
+  // Keying the redirect off the committed state instead means it can never
+  // fire early.
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
+
   async function handleSelect(userId) {
     setLoggingInAs(userId);
     try {
       await login(userId);
-      navigate('/dashboard');
+      // Navigation happens in the effect above once isAuthenticated commits.
     } catch (err) {
       setLoadError(err.message);
       setLoggingInAs(null);
